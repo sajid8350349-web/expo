@@ -1,5 +1,15 @@
 # Changelog
 
+## 58.1.4
+
+### Patch Changes
+
+- [Web] Fix `expo/AppEntry.js` loading the native `registerRootComponent()` on web. ([#54735](https://github.com/expo/expo/pull/54735) by [@hassankhan](https://github.com/hassankhan))
+- Updated dependencies. ([#55490](https://github.com/expo/expo/pull/55490), [#55436](https://github.com/expo/expo/pull/55436))
+  - expo-modules-core@58.2.3
+  - @expo/cli@58.1.26
+  - babel-preset-expo@58.0.31
+
 ## 58.1.3
 
 ### Patch Changes
