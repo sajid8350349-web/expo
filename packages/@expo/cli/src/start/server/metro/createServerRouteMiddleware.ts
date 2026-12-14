@@ -15,6 +15,7 @@ import resolveFrom from 'resolve-from';
 import { CommandError } from '../../../utils/errors';
 import { fetchManifest } from './fetchRouterManifest';
 import { getErrorOverlayHtmlAsync } from './metroErrorInterface';
+import { withMetroModules } from './metroModules';
 import {
   warnInvalidWebOutput,
   isApiRoutesEnabled,
@@ -57,7 +58,7 @@ export function createRouteHandlerMiddleware(
     );
   }
 
-  return createRequestHandler(
+  const handle = createRequestHandler(
     { build: '', isDevelopment: true },
     {
       async getRoutesManifest() {
@@ -275,4 +276,7 @@ export function createRouteHandlerMiddleware(
       },
     }
   );
+
+  // The HTTP adapter resolves after it has drained or cancelled the response body.
+  return (...args: Parameters<typeof handle>) => withMetroModules(handle, ...args);
 }

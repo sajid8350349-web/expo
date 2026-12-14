@@ -30,6 +30,7 @@ import {
   getMetroOptionsFromUrl,
 } from '../middleware/metroOptions';
 import { IS_METRO_BUNDLE_ERROR_SYMBOL, logMetroError } from './metroErrorInterface';
+import { MetroModules } from './metroModules';
 import { event } from './rscEvents';
 import { getServerEntryArtifact, persistServerArtifacts } from './serverArtifacts';
 
@@ -313,39 +314,55 @@ export function createServerComponentsMiddleware(
     return { reactClientReferences, reactServerReferences, cssModules };
   }
 
-  const routerCache = new Map<string, EntriesDev>();
+  type Renderer = typeof import('@expo/router-server/build/rsc/rsc-renderer');
+  type PlatformCache = {
+    modules: MetroModules;
+    renderer?: Renderer;
+    entries?: EntriesDev;
+  };
+  const platforms = new Map<string, PlatformCache>();
+  const runtime = new MetroModules('shared');
+  let ready: Promise<unknown> | undefined;
 
-  async function getExpoRouterRscEntriesGetterAsync({
-    platform,
-    routerOptions,
-  }: {
-    platform: string;
-    routerOptions: Record<string, any>;
-  }) {
-    await ensureMemo();
-    // We can only cache this if we're using the client router since it doesn't change or use HMR
-    if (routerCache.has(platform) && useClientRouter) {
-      return routerCache.get(platform)!;
+  async function getPlatformCache(platform: string) {
+    ready ??= runtime.run(() =>
+      ssrLoadModule(null, { environment: 'react-server', platform: 'web' })
+    );
+    await ready;
+    let cache = platforms.get(platform);
+    if (!cache) {
+      cache = { modules: new MetroModules('shared') };
+      platforms.set(platform, cache);
+    }
+    cache.modules.retainForRequest();
+    return cache;
+  }
+
+  async function getExpoRouterRscEntriesGetterAsync(
+    platform: string,
+    routerOptions: Record<string, any>,
+    cache: PlatformCache
+  ) {
+    if (cache.entries) {
+      return cache.entries;
     }
 
-    const router = await ssrLoadModule<RouterModule>(
-      routerModule,
-      {
-        environment: 'react-server',
-        modulesOnly: true,
-        platform,
-      },
-      {
-        hot: !useClientRouter,
-      }
-    );
+    const load = () =>
+      ssrLoadModule<RouterModule>(
+        routerModule,
+        { environment: 'react-server', modulesOnly: true, platform },
+        { hot: !useClientRouter }
+      );
+    const router = await (useClientRouter ? cache.modules.run(load) : load());
 
     const entries = router.default({
       redirects: routerOptions?.redirects,
       rewrites: routerOptions?.rewrites,
     });
 
-    routerCache.set(platform, entries);
+    if (useClientRouter) {
+      cache.entries = entries;
+    }
     return entries;
   }
 
@@ -482,41 +499,16 @@ export function createServerComponentsMiddleware(
     };
   }
 
-  const rscRendererCache = new Map<
-    string,
-    typeof import('@expo/router-server/build/rsc/rsc-renderer')
-  >();
-
-  let ensurePromise: Promise<unknown> | null = null;
-  async function ensureSSRReady() {
-    // TODO: Extract CSS Modules / Assets from the bundler process
-    await ssrLoadModule(null, {
-      environment: 'react-server',
-      platform: 'web',
-    });
-  }
-  const ensureMemo = () => {
-    ensurePromise ??= ensureSSRReady();
-    return ensurePromise;
-  };
-
-  async function getRscRendererAsync(platform: string) {
-    await ensureMemo();
-    // NOTE(EvanBacon): We memoize this now that there's a persistent server storage cache for Server Actions.
-    if (rscRendererCache.has(platform)) {
-      return rscRendererCache.get(platform)!;
+  async function getRscRendererAsync(platform: string, cache: PlatformCache) {
+    if (!cache.renderer) {
+      cache.renderer = await cache.modules.run(() =>
+        ssrLoadModule<Renderer>(require.resolve('@expo/router-server/build/rsc/rsc-renderer'), {
+          environment: 'react-server',
+          platform,
+        })
+      );
     }
-
-    // TODO: Extract CSS Modules / Assets from the bundler process
-    const renderer = await ssrLoadModule<
-      typeof import('@expo/router-server/build/rsc/rsc-renderer')
-    >(require.resolve('@expo/router-server/build/rsc/rsc-renderer'), {
-      environment: 'react-server',
-      platform,
-    });
-
-    rscRendererCache.set(platform, renderer);
-    return renderer;
+    return cache.renderer;
   }
 
   async function renderRscToReadableStream(
@@ -555,7 +547,8 @@ export function createServerComponentsMiddleware(
     }
 
     const context = { __expo_requestHeaders: headers };
-    const { renderRsc } = await getRscRendererAsync(platform);
+    const cache = await getPlatformCache(platform);
+    const { renderRsc } = await getRscRendererAsync(platform, cache);
 
     return renderRsc(
       {
@@ -570,7 +563,7 @@ export function createServerComponentsMiddleware(
       },
       {
         isExporting,
-        entries: await getExpoRouterRscEntriesGetterAsync({ platform, routerOptions }),
+        entries: await getExpoRouterRscEntriesGetterAsync(platform, routerOptions, cache),
         resolveClientEntry: getResolveClientEntry({ platform, engine, ssrManifest }),
         async loadServerModuleRsc(urlFragment) {
           const serverRoot = getMetroServerRootMemo(projectRoot);
@@ -592,7 +585,7 @@ export function createServerComponentsMiddleware(
               : undefined;
             assertServerExportNames(serverReference);
           }
-          return contents.evaluate({ hot: true });
+          return cache.modules.run(() => contents.evaluate({ hot: true }));
         },
         // NOTE(@kitten): React caches chunk loads but requires the module for every reference.
         resolveModuleExports(id, moduleExports) {
@@ -634,8 +627,9 @@ export function createServerComponentsMiddleware(
       files: ExportAssetMap
     ) {
       // TODO: When we add web SSR support, we need to extract CSS Modules / Assets from the bundler process to prevent FLOUC.
+      const cache = await getPlatformCache(platform);
       const { getBuildConfig } = (
-        await getExpoRouterRscEntriesGetterAsync({ platform, routerOptions })
+        await getExpoRouterRscEntriesGetterAsync(platform, routerOptions, cache)
       ).default;
 
       // Get all the routes to render.
@@ -645,7 +639,7 @@ export function createServerComponentsMiddleware(
           []
       );
 
-      await Promise.all(
+      await MetroModules.all(
         Array.from(buildConfig).map(async ({ entries }) => {
           for (const { input, isStatic } of entries || []) {
             if (!isStatic) {
@@ -680,10 +674,17 @@ export function createServerComponentsMiddleware(
     },
 
     onReloadRscEvent: (platform: string) => {
-      // NOTE: We cannot clear the renderer context because it would break the mounted context state.
+      platforms.get(platform)?.modules.release();
+      platforms.delete(platform);
+    },
 
-      rscRendererCache.delete(platform);
-      routerCache.delete(platform);
+    dispose() {
+      for (const cache of platforms.values()) {
+        cache.modules.release();
+      }
+      platforms.clear();
+      runtime.release();
+      ready = undefined;
     },
   };
 }

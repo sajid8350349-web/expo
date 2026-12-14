@@ -794,18 +794,19 @@ export class MetroBundlerDevServer extends BundlerDevServer {
       return { content };
     }
 
-    const [{ artifacts: resources }, { getStreamingContent, resolveMetadata }] = await Promise.all([
-      this.getStaticResourcesAsync({ clientBoundaries: [] }),
-      this.ssrLoadModule<typeof import('@expo/router-server/build/server/render')>(
-        require.resolve('@expo/router-server/node/render.js'),
-        {
-          environment: 'node',
-          minify: false,
-          isExporting,
-          platform,
-        }
-      ),
-    ]);
+    const [{ artifacts: resources }, { getStreamingContent, resolveMetadata }] =
+      await MetroModules.all([
+        this.getStaticResourcesAsync({ clientBoundaries: [] }),
+        this.ssrLoadModule<typeof import('@expo/router-server/build/server/render')>(
+          require.resolve('@expo/router-server/node/render.js'),
+          {
+            environment: 'node',
+            minify: false,
+            isExporting,
+            platform,
+          }
+        ),
+      ]);
 
     const {
       loader,
@@ -1226,12 +1227,9 @@ export class MetroBundlerDevServer extends BundlerDevServer {
     const routerOptions = exp.extra?.router;
 
     // Export the static RSC files
-    await this.rscRenderer!.exportRoutesAsync(
-      {
-        platform: options.platform,
-        ssrManifest,
-        routerOptions,
-      },
+    await withMetroModules(
+      this.rscRenderer!.exportRoutesAsync,
+      { platform: options.platform, ssrManifest, routerOptions },
       files
     );
 
@@ -1672,6 +1670,8 @@ export class MetroBundlerDevServer extends BundlerDevServer {
         this.metro = null;
         this.terminalReporter = null;
         this.hmrServer = null;
+        this.rscRenderer?.dispose();
+        this.rscRenderer = null;
         this.ssrHmrClients = new Map();
         for (const unlisten of this.loaderGraphListeners.values()) {
           unlisten();
@@ -1926,7 +1926,13 @@ export class MetroBundlerDevServer extends BundlerDevServer {
       if (!apiRoute?.src) {
         return null;
       }
-      return evalMetroNoHandling(this.projectRoot, apiRoute.src, apiRoute.filename, apiRoute.map);
+      return evalMetroNoHandling(
+        this.projectRoot,
+        apiRoute.src,
+        apiRoute.filename,
+        apiRoute.map,
+        this.metro?._config.transformer.globalPrefix
+      );
     } catch (error) {
       // Format any errors that were thrown in the global scope of the evaluation.
       if (error instanceof Error) {
@@ -2270,9 +2276,9 @@ export class MetroBundlerDevServer extends BundlerDevServer {
       let revision: GraphRevision;
 
       try {
-        // TODO: Some bug in Metro/RSC causes this to break when changing imports in server components.
-        // We should resolve the bug because it results in ~6x faster bundling to reuse the graph revision.
         if (environment === 'react-server') {
+          // TODO(@kitten): Reusing the RSC graph breaks import changes, but each rebuild leaks the previous
+          // revision and its DeltaCalculator. Release obsolete graphs while preserving the one HMR watches.
           const props = await this.metro.getBundler().initializeGraph(
             // NOTE: Using absolute path instead of relative input path is a breaking change.
             // entryFile,
