@@ -1,6 +1,6 @@
 import * as path from 'path';
 
-import { evalModule } from '../load';
+import { _freeModule, evalModule } from '../load';
 
 const basepath = path.join(__dirname, 'fixtures');
 
@@ -13,6 +13,71 @@ describe('evalModule', () => {
     });
     jest.dontMock('node:module');
     jest.dontMock('typescript');
+  });
+
+  it('keeps the real parent for dependencies of a cached module', () => {
+    const result = evalModule(
+      `delete require.cache[require.resolve('./esmodule-plugin.js')];
+       require('./esmodule-plugin.js');
+       module.exports = { mod: module };`,
+      path.join(basepath, 'cached.bundle')
+    );
+    try {
+      const [child] = result.mod.children;
+      expect(child.parent).toBe(result.mod);
+      expect(child.parent.loaded).toBe(true);
+      expect(child.parent.exports).toBe(result);
+    } finally {
+      _freeModule(result);
+    }
+  });
+
+  it('destroys an uncached module without destroying shared dependencies or returned exports', () => {
+    const result = evalModule(
+      `module.exports = { mod: module, child: require('./example.js') };`,
+      path.join(basepath, 'loader.bundle'),
+      { cache: false }
+    );
+
+    const { mod } = result;
+    const [child] = mod.children;
+    expect(child.exports).toBe(result.child);
+    expect(child.parent).not.toBe(mod);
+    expect(Reflect.ownKeys(result)).toEqual(['mod', 'child']);
+
+    _freeModule(result);
+    expect(mod.loaded).toBe(false);
+    _freeModule(result);
+
+    expect(mod).not.toHaveProperty('exports');
+    expect(mod.children).toEqual([]);
+    expect(mod.paths).toEqual([]);
+    expect(child.exports).toBe(result.child);
+    expect(result.child.test).toBe('test');
+  });
+
+  it('rejects late requires from a disposed function export', () => {
+    const load = evalModule(
+      `module.exports = () => require('./example.js');`,
+      path.join(basepath, 'loader.bundle'),
+      { cache: false }
+    );
+
+    _freeModule(load);
+
+    expect(load).toThrow(/disposed/);
+  });
+
+  it('releases modules with frozen exports', () => {
+    const result = evalModule(
+      `module.exports = Object.freeze({ mod: module });`,
+      path.join(basepath, 'loader.bundle'),
+      { cache: false }
+    );
+
+    _freeModule(result);
+    _freeModule(result);
+    expect(result.mod.loaded).toBe(false);
   });
 
   it('accepts .js code and turns it to CommonJS with default imports', () => {

@@ -145,6 +145,35 @@ function stripSourceMappingURL(code: string): string {
   return code.replace(/^[ \t]*\/\/[#@][ \t]+sourceMappingURL=.*$/gm, '');
 }
 
+const disposers = new WeakMap<object, () => void>();
+
+function isObject(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function';
+}
+
+/** @internal */
+export function _freeModule(value: unknown) {
+  if (!isObject(value)) return;
+  const dispose = disposers.get(value);
+  disposers.delete(value);
+  dispose?.();
+}
+
+function destroyModule(mod: NodeJS.Module, keys?: Iterable<string>) {
+  for (const key of keys ?? []) {
+    if (require.cache[key] === mod) delete require.cache[key];
+  }
+  mod.loaded = false;
+  delete mod.exports;
+  mod.children.length = 0;
+  mod.paths.length = 0;
+  mod.require = (id) => {
+    throw new Error(
+      `Cannot require "${id}" because the calling module was disposed. Wait for all module work to finish before calling _freeModule().`
+    );
+  };
+}
+
 function compileModule(code: string, filename: string, opts: ModuleOptions) {
   const format = toFormat(filename, false);
   const shouldCache = opts.cache ?? true;
@@ -209,8 +238,19 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
   }
 
   try {
+    let importer;
+    if (!shouldCache) {
+      // Cached children retain their first importer. Keep that reference off the bundle.
+      importer = Object.assign(new nodeModule.Module(compileFilename), {
+        filename: compileFilename,
+        paths,
+        children: mod.children,
+      });
+      mod.require = importer.require.bind(importer);
+    }
     mod._compile(inputCode, compileFilename, format.mode);
     mod.loaded = true;
+    if (importer) importer.loaded = true;
     if (shouldCache) {
       require.cache[compileFilename] = mod;
       if (compileFilename !== filename) {
@@ -219,12 +259,7 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
     }
     return mod;
   } catch (error: any) {
-    if (shouldCache) {
-      delete require.cache[compileFilename];
-      if (compileFilename !== filename) {
-        delete require.cache[filename];
-      }
-    }
+    destroyModule(mod, [compileFilename, filename]);
     throw error;
   } finally {
     if (mapPath) {
@@ -334,6 +369,14 @@ function evalModule(
     const mod = compileModule(inputCode, inputFilename, opts);
     if (shouldCache && inputFilename !== filename) {
       require.cache[filename] = mod;
+    }
+    if (isObject(mod.exports) && !disposers.has(mod.exports)) {
+      const ref = new WeakRef(mod);
+      const keys = shouldCache ? new Set([mod.filename, inputFilename, filename]) : undefined;
+      disposers.set(mod.exports, () => {
+        const compiled = ref.deref();
+        if (compiled) destroyModule(compiled, keys);
+      });
     }
     return mod.exports;
   } catch (error: any) {
