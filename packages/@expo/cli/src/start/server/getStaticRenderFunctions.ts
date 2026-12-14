@@ -14,6 +14,7 @@ import { SilentError } from '../../utils/errors';
 import { toPosixPath } from '../../utils/filePath';
 import { profile } from '../../utils/profile';
 import { IS_METRO_BUNDLE_ERROR_SYMBOL, logMetroError } from './metro/metroErrorInterface';
+import { MetroModules } from './metro/metroModules';
 import { event } from './metro/ssrEvents';
 import { augmentLogs } from './serverLogLikeMetro';
 
@@ -22,10 +23,11 @@ export function evalMetroAndWrapFunctions<T = Record<string, any>>(
   script: string,
   filename: string,
   sourceMap: string | undefined,
-  isExporting: boolean
+  isExporting: boolean,
+  globalPrefix = ''
 ): T {
   // TODO: Add back stack trace logic that hides traces from metro-runtime and other internal modules.
-  const contents = evalMetroNoHandling(projectRoot, script, filename, sourceMap);
+  const contents = evalMetroNoHandling(projectRoot, script, filename, sourceMap, globalPrefix);
 
   if (!contents) {
     // This can happen if ErrorUtils isn't working correctly on web and failing to throw an error when a module throws.
@@ -63,7 +65,8 @@ export function evalMetroNoHandling(
   projectRoot: string,
   src: string,
   filename: string,
-  sourceMap?: string
+  sourceMap?: string,
+  globalPrefix = ''
 ) {
   augmentLogs(projectRoot);
 
@@ -76,14 +79,19 @@ export function evalMetroNoHandling(
     event('eval_filename_outside_root', { filename: event.path(filename) });
   }
 
-  return profile(evalModule, 'eval-metro-bundle')(src, filename, {
-    // Resolve externals from the project root to match the resolver rather than from the bundle's
-    // entry directory.
-    // TODO: DVT-179
-    paths: [...Module._nodeModulePaths(projectRoot)],
-    cache: false,
-    sourceMap: sourceMap && toFlatSourceMap(sourceMap),
-  });
+  // A concurrent request can replace and dispose Metro's global require. Hoist a local
+  // binding from the end of the bundle so source map positions stay unchanged.
+  src += '\nfunction $$require_external(id) { return require(id); }';
+  return MetroModules.evaluate(globalPrefix, () =>
+    profile(evalModule, 'eval-metro-bundle')(src, filename, {
+      // Resolve externals from the project root to match the resolver rather than from the bundle's
+      // entry directory.
+      // TODO: DVT-179
+      paths: [...Module._nodeModulePaths(projectRoot)],
+      cache: false,
+      sourceMap: sourceMap && toFlatSourceMap(sourceMap),
+    })
+  );
 }
 
 // Legacy serializers, including wrappers around Expo, may return indexed maps that Node cannot use.

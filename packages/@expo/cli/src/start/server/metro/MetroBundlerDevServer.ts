@@ -98,6 +98,7 @@ import {
   HAS_LOGGED_SYMBOL,
   IS_METRO_BUNDLE_ERROR_SYMBOL,
 } from './metroErrorInterface';
+import { MetroModules, withMetroModules } from './metroModules';
 import { metroWatchTypeScriptFiles } from './metroWatchTypeScriptFiles';
 import {
   fromRuntimeManifestRoute,
@@ -1042,7 +1043,8 @@ export class MetroBundlerDevServer extends BundlerDevServer {
           bundle,
           filename,
           map,
-          specificOptions.isExporting ?? this.instanceMetroOptions.isExporting!
+          specificOptions.isExporting ?? this.instanceMetroOptions.isExporting!,
+          this.metro?._config.transformer.globalPrefix
         );
       },
     };
@@ -1970,11 +1972,13 @@ export class MetroBundlerDevServer extends BundlerDevServer {
     // The `request` object is only available when using SSR
     request?: ImmutableRequest
   ): Promise<Response | undefined> {
-    return this.executeLoaderModuleAsync(
-      location,
-      route,
-      this.loadLoaderModuleAsync(route.file),
-      request
+    return withMetroModules(() =>
+      this.executeLoaderModuleAsync(
+        location,
+        route,
+        this.loadLoaderModuleAsync(route.file),
+        request
+      )
     );
   }
 
@@ -2016,7 +2020,7 @@ export class MetroBundlerDevServer extends BundlerDevServer {
         if (maybeResponse instanceof Response) {
           // In SSR, preserve `Response` from the loader
           if (exp.web?.output === 'server') {
-            return maybeResponse;
+            return MetroModules.retainForStream(maybeResponse);
           }
 
           // In SSG, extract the body and the allowlisted headers
@@ -2154,8 +2158,6 @@ export class MetroBundlerDevServer extends BundlerDevServer {
       if (!this.shouldBroadcastLoaderInvalidation(changeEvent?.changeId)) {
         return;
       }
-
-      this.clearServerModules();
 
       this.broadcastMessage('sendDevCommand', {
         name: 'loader-invalidate',

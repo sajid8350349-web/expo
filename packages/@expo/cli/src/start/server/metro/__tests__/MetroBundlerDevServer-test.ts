@@ -7,11 +7,13 @@ import { fs, vol } from 'memfs';
 import type { ExportAssetMap } from '../../../../export/saveAssets';
 import { getEnvFiles, reloadEnvFiles } from '../../../../utils/nodeEnv';
 import type { BundlerStartOptions } from '../../BundlerDevServer';
+import { evalMetroAndWrapFunctions } from '../../getStaticRenderFunctions';
 import { getPlatformBundlers } from '../../platformBundlers';
 import { MetroBundlerDevServer } from '../MetroBundlerDevServer';
 import { createRouteHandlerMiddleware } from '../createServerRouteMiddleware';
 import { instantiateMetroAsync } from '../instantiateMetro';
 import { HAS_LOGGED_SYMBOL, IS_METRO_BUNDLE_ERROR_SYMBOL } from '../metroErrorInterface';
+import { withMetroModules } from '../metroModules';
 import { warnInvalidWebOutput } from '../router';
 import { observeAnyFileChanges, observeFileChanges } from '../waitForMetroToObserveTypeScriptFile';
 
@@ -111,6 +113,106 @@ function createDevServerForStaticPageTests() {
   devServer['getDevServerUrlOrAssert'] = jest.fn(() => 'http://localhost:8081');
   return devServer;
 }
+
+describe('loader disposal', () => {
+  const location = new URL('http://localhost/');
+  const route = { file: 'index.ts', params: {}, pathname: '/', contextKey: './index.ts' };
+
+  it('keeps the original external require alive until a streaming loader finishes', async () => {
+    const server = createDevServerForStaticPageTests();
+    jest.mocked(getConfig).mockReturnValueOnce({
+      exp: { web: { output: 'server' } },
+    } as ReturnType<typeof getConfig>);
+    let first!: ReturnType<typeof evaluate>;
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const evaluate = () =>
+      evalMetroAndWrapFunctions(
+        '/',
+        `const previous = global.$$require_external;
+         global.$$require_external = (id) => require(id);
+         module.exports = {
+           mod: module,
+           load: () => $$require_external('node:path').sep,
+           restore: () => {
+             if (previous) global.$$require_external = previous;
+             else delete global.$$require_external;
+           }
+         };`,
+        '/app/loader.bundle',
+        undefined,
+        false
+      );
+    server['ssrLoadModuleContents'] = jest.fn().mockResolvedValue({
+      evaluate() {
+        const result = evaluate();
+        first = result;
+        result.loader = () =>
+          new Response(
+            new ReadableStream({
+              async pull(controller) {
+                await gate;
+                controller.enqueue(new TextEncoder().encode(await result.load()));
+                controller.close();
+              },
+            })
+          );
+        return result;
+      },
+    });
+
+    const response = await server.executeServerDataLoaderAsync(location, route);
+    expect(first.mod.loaded).toBe(true);
+    const second = await withMetroModules(async () => evaluate());
+    expect(second.mod.loaded).toBe(false);
+    resume();
+    try {
+      await expect(response!.text()).resolves.toBe('/');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(first.mod.loaded).toBe(false);
+    } finally {
+      await first.restore();
+    }
+  });
+
+  it.each(['success', 'failure', 'missing'])('releases the loader after %s', async (outcome) => {
+    const server = createDevServerForStaticPageTests();
+    let mod!: NodeJS.Module;
+    server['ssrLoadModuleContents'] = jest.fn().mockResolvedValue({
+      evaluate() {
+        const result = evalMetroAndWrapFunctions(
+          '/',
+          'module.exports = { mod: module, loader: () => module.loaded };',
+          '/app/loader.bundle',
+          undefined,
+          false
+        );
+        mod = result.mod;
+        if (outcome === 'failure') {
+          result.loader = async () => {
+            throw new Error('loader failed');
+          };
+        } else if (outcome === 'missing') {
+          delete result.loader;
+        }
+        return result;
+      },
+    });
+
+    const response = server.executeServerDataLoaderAsync(location, route);
+    if (outcome === 'failure') {
+      await expect(response).rejects.toThrow('loader failed');
+    } else if (outcome === 'missing') {
+      await expect(response).resolves.toBeUndefined();
+    } else {
+      await expect((await response)!.json()).resolves.toBe(true);
+    }
+    expect(mod.loaded).toBe(false);
+    expect(mod).not.toHaveProperty('exports');
+  });
+});
 
 describe('Metro error reporting', () => {
   const formats = [
