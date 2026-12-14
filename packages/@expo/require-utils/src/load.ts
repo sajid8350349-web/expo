@@ -174,6 +174,8 @@ function destroyModule(mod: NodeJS.Module, keys?: Iterable<string>) {
   };
 }
 
+const CJS_WRAP_PARAMS = ['exports', 'require', 'module', '__filename', '__dirname'];
+
 function compileModule(code: string, filename: string, opts: ModuleOptions) {
   const format = toFormat(filename, false);
   const shouldCache = opts.cache ?? true;
@@ -198,6 +200,28 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
     }
   }
 
+  let body;
+  if (
+    !shouldCache &&
+    !process.isBun &&
+    !process.env.NODE_V8_COVERAGE &&
+    (!format.mode || format.mode === 'commonjs')
+  ) {
+    try {
+      body = vm.compileFunction(code, CJS_WRAP_PARAMS, {
+        filename: compileFilename,
+        // V8 skips its script cache when the function has a context extension.
+        contextExtensions: [Object.create(null)],
+        importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+      });
+      // Let Node supply the CommonJS arguments and register the source map.
+      inputCode = 'return arguments;';
+    } catch (error) {
+      // Node can retry an ambiguous file as ESM.
+      if (format.mode || !(error instanceof SyntaxError)) throw error;
+    }
+  }
+
   let mapPath: string | undefined;
   let priorSourceMapsState: SourceMapsState | undefined;
   if (opts.sourceMap && !process.isBun) {
@@ -213,7 +237,7 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
     }
 
     if (mapPath) {
-      inputCode = stripSourceMappingURL(code);
+      inputCode = stripSourceMappingURL(inputCode);
       // NOTE(@kitten): This needs to be a plain absolute path because Node rejects file: URLs
       // On Windows, it additionally needs to be a URL.pathname-like format (POSIX with a leading slash)
       if (path.sep !== '/') {
@@ -248,7 +272,8 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
       });
       mod.require = importer.require.bind(importer);
     }
-    mod._compile(inputCode, compileFilename, format.mode);
+    const args = mod._compile(inputCode, compileFilename, format.mode);
+    body?.apply(mod.exports, args as IArguments);
     mod.loaded = true;
     if (importer) importer.loaded = true;
     if (shouldCache) {
@@ -280,14 +305,15 @@ function compileModule(code: string, filename: string, opts: ModuleOptions) {
   }
 }
 
-function containsModuleSyntax(code: string): boolean {
+function containsModuleSyntax(code: string, cache = true): boolean {
   // Fast-path: We can assume that if there's no ESM keyword, we don't need to check at all
   if (!/\b(?:import|export|await)\b/.test(code)) {
     return false;
   }
   try {
-    const CJS_WRAP_PARAMS = ['exports', 'require', 'module', '__filename', '__dirname'];
-    vm.compileFunction(code, CJS_WRAP_PARAMS);
+    vm.compileFunction(code, CJS_WRAP_PARAMS, {
+      contextExtensions: !cache && !process.isBun ? [Object.create(null)] : undefined,
+    });
     return false;
   } catch {
     return true;
@@ -359,7 +385,7 @@ function evalModule(
   if (
     format.legacy &&
     (format.mode === 'commonjs' || format.mode === 'commonjs-typescript') &&
-    containsModuleSyntax(inputCode)
+    containsModuleSyntax(inputCode, opts.cache)
   ) {
     format = toFormat(filename, false);
     return evalModule(code, filename, opts, format);
