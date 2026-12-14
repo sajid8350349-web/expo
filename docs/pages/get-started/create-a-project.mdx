@@ -1,99 +1,176 @@
----
-title: Create a project
-description: Learn how to create a new Expo project.
-hideTOC: true
----
 
-import { RelatedSkills } from '~/ui/components/RelatedSkills';
-import { Terminal } from '~/ui/components/Snippet';
-import { Tabs, Tab } from '~/ui/components/Tabs';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  StatusBar,
+  ScrollView
+} from 'react-native';
 
-Expo is a React Native framework that makes developing Android and iOS apps easier. Our framework provides file-based routing, a standard library of native modules, and much more. Expo is open source with an active community on [GitHub](https://github.com/expo/expo) and [Discord](https://chat.expo.dev).
+export default function App() {
+  const [liked, setLiked] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [tab, setTab] = useState('Home');
 
-We also make [Expo Services](https://expo.dev/services), a set of services that complement the Expo framework in each step of the development process.
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#000" />
 
-> **info** **New to programming?** You can build your first Expo app by prompting an AI coding agent instead of writing code. Follow the [Build with AI tutorial](/tutorial/build-with-ai/introduction/). It covers setup from scratch.
+      <View style={styles.header}>
+        <Text style={styles.logo}>Pak<Text style={{color:'#fff'}}>Tok</Text></Text>
+        <Text style={styles.live}>LIVE</Text>
+        <Text style={styles.search}>⌕</Text>
+      </View>
 
-## System requirements
+      <View style={styles.feed}>
+        <Text style={styles.videoIcon}>▶</Text>
+        <Text style={styles.videoTitle}>Welcome to PakTok 🇵🇰</Text>
+        <Text style={styles.subtitle}>Your world. Your videos.</Text>
 
-- [Node.js (LTS)](https://nodejs.org/en/).
-- macOS, Windows (Powershell and [WSL 2](https://expo.fyi/wsl)), and Linux are supported.
+        <View style={styles.actions}>
+          <TouchableOpacity onPress={() => setLiked(!liked)}>
+            <Text style={styles.action}>
+              {liked ? '❤️' : '🤍'} {'\n'}{liked ? '1.1K' : '1K'}
+            </Text>
+          </TouchableOpacity>
 
-## Start with a default project
+          <TouchableOpacity>
+            <Text style={styles.action}>💬 {'\n'}Comments</Text>
+          </TouchableOpacity>
 
-We recommend starting with the default project created by [`create-expo-app`](/more/create-expo/). The default project includes example code to help you get started.
+          <TouchableOpacity>
+            <Text style={styles.action}>↗️ {'\n'}Share</Text>
+          </TouchableOpacity>
 
-To create a new project, run the following command:
+          <TouchableOpacity onPress={() => setFollowing(!following)}>
+            <Text style={styles.action}>
+              👤 {'\n'}{following ? 'Following' : 'Follow +'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-<Terminal
-  cmd={{
-    npm: ['$ npx create-expo-app@latest'],
-    yarn: ['$ yarn create expo-app'],
-    pnpm: ['$ pnpm create expo-app'],
-    bun: ['$ bun create expo'],
-  }}
-/>
+        <View style={styles.caption}>
+          <Text style={styles.username}>@PakTok_Official 🇵🇰</Text>
+          <Text style={styles.description}>
+            Welcome to Pakistan's new video community!
+          </Text>
+          <Text style={styles.music}>♫ Original Sound - PakTok</Text>
+        </View>
+      </View>
 
-> You can choose a different template by adding the [`--template` option](/more/create-expo/#--template).
+      <View style={styles.bottom}>
+        {['Home', 'Discover', '+', 'Inbox', 'Profile'].map(item => (
+          <TouchableOpacity
+            key={item}
+            onPress={() => setTab(item)}
+            style={styles.navItem}>
+            <Text style={styles.navText}>
+              {item === '+' ? '＋' :
+               item === 'Home' ? '⌂' :
+               item === 'Discover' ? '⌕' :
+               item === 'Inbox' ? '✉' : '👤'}
+            </Text>
+            <Text style={styles.navLabel}>{item}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
 
-## Start from an example
-
-Instead of the default project, you can start from one of the [Expo examples](https://github.com/expo/examples). These are small apps that each demonstrate a specific feature or integration, such as Expo Router, Expo Widgets, or a camera screen.
-
-To browse the full list and pick one interactively, run `create-expo-app` with the [`--example`](/more/create-expo/#--example) option and no name:
-
-<Terminal
-  cmd={{
-    npm: ['$ npx create-expo-app@latest --example'],
-    yarn: ['$ yarn create expo-app --example'],
-    pnpm: ['$ pnpm create expo-app --example'],
-    bun: ['$ bun create expo --example'],
-  }}
-/>
-
-To create a known example directly, pass its name:
-
-<Terminal
-  cmd={{
-    npm: ['$ npx create-expo-app@latest --example with-widgets'],
-    yarn: ['$ yarn create expo-app --example with-widgets'],
-    pnpm: ['$ pnpm create expo-app --example with-widgets'],
-    bun: ['$ bun create expo --example with-widgets'],
-  }}
-/>
-
-> **info** The rest of the guides in this **"Get started"** section follows the default project. An example app may be organized differently but the concepts are the same.
-
-## Set up an AI agent
-
-A new project includes **AGENTS.md** with project context for AI agents. When Claude Code is installed, it also includes **.claude/settings.json** to enable the Expo plugin. Claude Code and Codex have an official Expo plugin. Using one command, you can install [Expo Skills](/skills/) and register the [Expo Model Context Protocol (MCP) Server](/mcp/):
-
-<Tabs>
-
-<Tab label="Claude Code">
-
-<Terminal cmd={['$ claude plugin install expo@claude-plugins-official']} />
-
-Then run `/mcp` inside your Claude Code session to sign in to your Expo account.
-
-</Tab>
-
-<Tab label="Codex">
-
-<Terminal cmd={['$ codex plugin add expo2@openai-curated-remote']} />
-
-Then sign in to your Expo account. Type `/apps` in a Codex session, search for **Expo2**, and select **Install on ChatGPT**. In the browser window that opens, connect the app and sign in to your Expo account. Then return to Codex and confirm that the install is complete.
-
-</Tab>
-
-</Tabs>
-
-The plugin also installs the skill that teaches an agent where files live in a new Expo project:
-
-<RelatedSkills names={['expo-project-structure']} />
-
-For Cursor and other agents, install [Expo Skills](/skills/) and the [Expo MCP Server](/mcp/) separately. The [AI agents and Expo](/agents/) overview covers setup for each agent.
-
-## Next step
-
-You have a project. Now it's time to set up your development environment so that you can start developing.
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#000'
+  },
+  header: {
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around'
+  },
+  logo: {
+    color: '#00E5FF',
+    fontSize: 28,
+    fontWeight: 'bold'
+  },
+  live: {
+    color: '#fff',
+    fontWeight: 'bold'
+  },
+  search: {
+    color: '#fff',
+    fontSize: 30
+  },
+  feed: {
+    flex: 1,
+    backgroundColor: '#172B50',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  videoIcon: {
+    color: '#00E5FF',
+    fontSize: 65
+  },
+  videoTitle: {
+    color: '#fff',
+    fontSize: 25,
+    fontWeight: 'bold',
+    marginTop: 20
+  },
+  subtitle: {
+    color: '#ddd',
+    fontSize: 16,
+    marginTop: 10
+  },
+  actions: {
+    position: 'absolute',
+    right: 12,
+    bottom: 130,
+    alignItems: 'center',
+    gap: 25
+  },
+  action: {
+    color: '#fff',
+    textAlign: 'center',
+    fontSize: 15
+  },
+  caption: {
+    position: 'absolute',
+    left: 15,
+    bottom: 20
+  },
+  username: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: 'bold'
+  },
+  description: {
+    color: '#fff',
+    marginTop: 8
+  },
+  music: {
+    color: '#fff',
+    marginTop: 8
+  },
+  bottom: {
+    height: 65,
+    backgroundColor: '#080808',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center'
+  },
+  navItem: {
+    alignItems: 'center'
+  },
+  navText: {
+    color: '#fff',
+    fontSize: 25
+  },
+  navLabel: {
+    color: '#fff',
+    fontSize: 10
+  }
+});
