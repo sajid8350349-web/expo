@@ -1,5 +1,16 @@
 # Changelog
 
+## 59.0.2
+
+### Patch Changes
+
+- [Android] Fixed the `Cannot return shared object: its JavaScript instance is no longer available` error when a function returns a shared object whose JavaScript object was garbage collected. ([#55262](https://github.com/expo/expo/pull/55262) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- [iOS] Fix a `Pressable` around a SwiftUI `Host` firing together with the SwiftUI control that was tapped. ([#55490](https://github.com/expo/expo/pull/55490) by [@nishan-agent](https://github.com/nishan-agent))
+- [iOS] Add a scoped storage configuration to `AppContextConfig`, and check file paths for both file system APIs with one policy that resolves `..` and symbolic links. A custom document directory no longer makes the configuration scoped. ([#54973](https://github.com/expo/expo/pull/54973) by [@alanjhughes](https://github.com/alanjhughes))
+- [iOS] Add a temporary directory to `AppContextConfig` and `FileSystemManager`, and deprecate the `FileSystemManager` initializer without one. ([#54976](https://github.com/expo/expo/pull/54976) by [@alanjhughes](https://github.com/alanjhughes))
+- [iOS] Fix a SwiftUI control in a sheet firing when a drag that starts on it scrolls a parent `ScrollView`. ([#55367](https://github.com/expo/expo/pull/55367) by [@nishan-agent](https://github.com/nishan-agent))
+- [iOS] Fix event listeners in the main runtime that stayed in memory after a shared object was released in another runtime (for example, the worklets UI runtime), or after a frozen shared object (for example, a view prop in development) was released. ([#54964](https://github.com/expo/expo/pull/54964) by [@tsapeta](https://github.com/tsapeta))
+
 ## 59.0.1
 
 ### Patch Changes

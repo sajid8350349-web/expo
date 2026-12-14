@@ -1,5 +1,14 @@
 # expo-template-tabs
 
+## 59.0.2
+
+### Patch Changes
+
+- Upgrade `react-native-web` and `babel-plugin-react-native-web` to 0.22.0. ([#55516](https://github.com/expo/expo/pull/55516) by [@zoontek](https://github.com/zoontek))
+- Updated dependencies. ([#55461](https://github.com/expo/expo/pull/55461), [#55450](https://github.com/expo/expo/pull/55450), [#54735](https://github.com/expo/expo/pull/54735), [#54849](https://github.com/expo/expo/pull/54849), [#55516](https://github.com/expo/expo/pull/55516), [#55530](https://github.com/expo/expo/pull/55530))
+  - expo@59.1.0
+  - expo-router@59.0.2
+
 ## 59.0.1
 
 ### Patch Changes

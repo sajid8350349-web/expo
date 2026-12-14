@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies. ([#55410](https://github.com/expo/expo/pull/55410), [#55515](https://github.com/expo/expo/pull/55515), [#55492](https://github.com/expo/expo/pull/55492), [#55439](https://github.com/expo/expo/pull/55439), [#55514](https://github.com/expo/expo/pull/55514))
+  - @expo/ui@59.0.2
+
 ## 0.6.1
 
 ### Patch Changes

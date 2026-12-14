@@ -1,5 +1,15 @@
 # Changelog
 
+## 59.0.2
+
+### Patch Changes
+
+- Fixed handling of malformed request URLs in the `expo serve` static server. ([#55436](https://github.com/expo/expo/pull/55436) by [@hassankhan](https://github.com/hassankhan))
+- Updated dependencies. ([#55371](https://github.com/expo/expo/pull/55371), [#55516](https://github.com/expo/expo/pull/55516))
+  - expo-server@59.0.1
+  - @expo/log-box@59.0.2
+  - @expo/router-server@59.0.2
+
 ## 59.0.1
 
 ### Patch Changes

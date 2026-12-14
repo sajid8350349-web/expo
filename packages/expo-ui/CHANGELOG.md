@@ -1,5 +1,15 @@
 # Changelog
 
+## 59.0.2
+
+### Patch Changes
+
+- On Android, decode photos to fit the Compose `Image` size and avoid crashes when drawing large images. ([#55410](https://github.com/expo/expo/pull/55410) by [@hakilee](https://github.com/hakilee))
+- [Android] Add `hideFromAccessibility` to the Jetpack Compose `semantics` modifier to hide decorative elements from accessibility services. ([#55515](https://github.com/expo/expo/pull/55515) by [@hakilee](https://github.com/hakilee))
+- [Android] Fix `RNHostView` logging `view already removed from parent!` when its child unmounts. ([#55492](https://github.com/expo/expo/pull/55492) by [@nishan-agent](https://github.com/nishan-agent))
+- [iOS] Fix `TextField` and `SecureField` leaving the last characters out of `onTextChange` when they are typed quickly. The fields now report an edit from the text binding itself instead of from a flag that `onChange` reset once per frame, so two edits in one frame no longer lose the second one. ([#55439](https://github.com/expo/expo/pull/55439) by [@dileepapeiris](https://github.com/dileepapeiris))
+- [Android] Share a single download and decode when multiple Compose views load the same image at once. ([#55514](https://github.com/expo/expo/pull/55514) by [@hakilee](https://github.com/hakilee))
+
 ## 59.0.1
 
 ### Patch Changes
