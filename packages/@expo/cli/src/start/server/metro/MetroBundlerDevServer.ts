@@ -488,19 +488,21 @@ export class MetroBundlerDevServer extends BundlerDevServer {
     serverManifest: RoutesManifest<string>;
     htmlManifest: ExpoRouterRuntimeManifest;
   }> {
-    const { exp } = getConfig(this.projectRoot);
-    // NOTE: This could probably be folded back into `render` when expo-asset and font support RSC.
-    const { getBuildTimeServerManifestAsync, getManifest } = await this.ssrLoadModule<
-      typeof import('@expo/router-server/build/static/getServerManifest')
-    >(require.resolve('@expo/router-server/build/static/getServerManifest.js'), {
-      // Only use react-server environment when the routes are using react-server rendering by default.
-      environment: this.isReactServerRoutesEnabled ? 'react-server' : 'node',
-    });
+    return withMetroModules(async () => {
+      const { exp } = getConfig(this.projectRoot);
+      // NOTE: This could probably be folded back into `render` when expo-asset and font support RSC.
+      const renderer = await this.ssrLoadModule<
+        typeof import('@expo/router-server/build/static/getServerManifest')
+      >(require.resolve('@expo/router-server/build/static/getServerManifest.js'), {
+        // Only use react-server environment when the routes are using react-server rendering by default.
+        environment: this.isReactServerRoutesEnabled ? 'react-server' : 'node',
+      });
 
-    return {
-      serverManifest: await getBuildTimeServerManifestAsync({ ...exp.extra?.router }),
-      htmlManifest: await getManifest({ ...exp.extra?.router }),
-    };
+      return {
+        serverManifest: await renderer.getBuildTimeServerManifestAsync({ ...exp.extra?.router }),
+        htmlManifest: await renderer.getManifest({ ...exp.extra?.router }),
+      };
+    });
   }
 
   /**

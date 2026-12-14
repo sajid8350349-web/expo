@@ -23,6 +23,7 @@ import type {
   MetroBundlerDevServer,
 } from '../start/server/metro/MetroBundlerDevServer';
 import { logMetroErrorAsync } from '../start/server/metro/metroErrorInterface';
+import { MetroModules, withMetroModules } from '../start/server/metro/metroModules';
 import {
   getLoaderRouteContextKey,
   SSG_LOADER_HEADER_ALLOWLIST,
@@ -139,7 +140,7 @@ export async function getFilesToExportFromServerAsync(
     return files;
   }
 
-  await Promise.all(
+  await MetroModules.all(
     getHtmlFiles({ manifest, includeGroupVariations: !exportServer }).map(
       async ({ route, filePath, pathname }) => {
         // Rewrite routes should not be statically generated
@@ -204,8 +205,11 @@ function makeRuntimeEntryPointsAbsolute(manifest: ExpoRouterRuntimeManifest, app
   });
 }
 
-/** Perform all fs commits */
-export async function exportFromServerAsync(
+// The renderer and each loader are shared across all pages in this export.
+export const exportFromServerAsync = (...args: Parameters<typeof exportPagesAsync>) =>
+  withMetroModules(exportPagesAsync, ...args);
+
+async function exportPagesAsync(
   projectRoot: string,
   devServer: MetroBundlerDevServer,
   {
@@ -238,7 +242,7 @@ export async function exportFromServerAsync(
   });
 
   const [resources, { manifest, serverManifest, renderAsync, createLoaderExecutor }] =
-    await Promise.all([
+    await MetroModules.all([
       devServer.getStaticResourcesAsync({
         includeSourceMaps,
       }),
