@@ -1,116 +1,409 @@
----
-title: Start developing
-description: Make your first change to an Expo project and see it live on your device.
-hideTOC: true
----
 
-import { ProjectStructure } from '~/scenes/get-started/start-developing/ProjectStructure';
-import { TemplateFeatures } from '~/scenes/get-started/start-developing/TemplateFeatures';
-import { Collapsible } from '~/ui/components/Collapsible';
-import { ContentSpotlight } from '~/ui/components/ContentSpotlight';
-import { Terminal, DiffBlock } from '~/ui/components/Snippet';
-import { Step } from '~/ui/components/Step';
+import React, { useState } from 'react';
+import {
+  View, Text, ImageBackground, TouchableOpacity,
+  FlatList, StatusBar, StyleSheet, Dimensions,
+  Alert, Modal, TextInput, ActivityIndicator
+} from 'react-native';
 
-<Step label="1">
-## Start a development server
-To start the development server, run the following command:
+import * as ImagePicker from 'expo-image-picker';
+import { Video, ResizeMode } from 'expo-av';
 
-<Terminal
-  cmd={{
-    npm: ['$ npx expo start'],
-    yarn: ['$ yarn expo start'],
-    pnpm: ['$ pnpm expo start'],
-    bun: ['$ bun expo start'],
-  }}
-/>
+const { height, width } = Dimensions.get('window');
 
-</Step>
+const initialVideos = [
+  {
+    id: '1',
+    user: 'viral_star',
+    caption: 'Welcome to Viral Book 🔥',
+    image: 'https://images.unsplash.com/photo-150053085697-b586d89ba3ee?w=900',
+    music: 'Original Sound'
+  },
+  {
+    id: '2',
+    user: 'pak_creator',
+    caption: 'Beautiful moments ❤️',
+    image: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=900',
+    music: 'Trending Music'
+  },
+  {
+    id: '3',
+    user: 'viral_king',
+    caption: 'Make your life amazing!',
+    image: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=900',
+    music: 'Viral Sound'
+  }
+];
 
-<Step label="2">
-## Open the app on your device
+export default function App() {
+  const [videos, setVideos] = useState(initialVideos);
+  const [likes, setLikes] = useState({});
+  const [follows, setFollows] = useState({});
+  const [tab, setTab] = useState('Home');
 
-After running the command above, you will see a QR code in your terminal. Scan this QR code to open the app on your device.
+  const [selectedVideo, setSelectedVideo] = useState(null);
+  const [caption, setCaption] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-If you're using an Android Emulator or iOS Simulator, you can press <kbd>A</kbd> or <kbd>I</kbd> respectively to open the app.
+  const toggleLike = (id) => {
+    setLikes(old => ({ ...old, [id]: !old[id] }));
+  };
 
-> **info** **Using Expo Go on a physical iOS device?** Expo Go opens your project only when Expo CLI and Expo Go are signed in to the same Expo account. Run `npx expo login` on your computer, then sign in to Expo Go with the same account. See [Set up your environment](/get-started/set-up-your-environment/?platform=ios&device=physical&mode=expo-go).
+  const toggleFollow = (user) => {
+    setFollows(old => ({ ...old, [user]: !old[user] }));
+  };
 
-<Collapsible summary="Having problems?">
+  // Select video from mobile gallery
+  const pickVideo = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        allowsEditing: false,
+        quality: 1
+      });
 
-Make sure you are on the same Wi-Fi network on your computer and your device.
+      if (!result.canceled && result.assets.length > 0) {
+        setSelectedVideo(result.assets[0].uri);
+        setCaption('');
+        setUploadOpen(true);
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Could not open video gallery.');
+    }
+  };
 
-If you see an error about accounts on a physical iOS device, the message tells you what to fix. To sign in to Expo CLI, run `npx expo login` on your computer. To sign in to Expo Go, tap the account icon in the top-right corner. Use the same account for both, then press **Try Again**. See [Expo Go sign-in required](/troubleshooting/expo-go-sign-in-required/) for every message.
+  // Publish video to feed
+  const publishVideo = () => {
+    if (!selectedVideo) {
+      Alert.alert('Error', 'Please select a video first.');
+      return;
+    }
 
-If it still doesn't work, it may be due to the router configuration — this is common for public networks. You can work around this by choosing the **Tunnel** connection type when starting the development server, then scanning the QR code again.
+    setLoading(true);
 
-<Terminal
-  cmd={{
-    npm: ['$ npx expo start --tunnel'],
-    yarn: ['$ yarn expo start --tunnel'],
-    pnpm: ['$ pnpm expo start --tunnel'],
-    bun: ['$ bun expo start --tunnel'],
-  }}
-/>
+    const newVideo = {
+      id: Date.now().toString(),
+      user: 'viral_star',
+      caption: caption.trim() || 'My new video 🔥',
+      video: selectedVideo,
+      music: 'Original Sound'
+    };
 
-> Using the **Tunnel** connection type will make the app reloads considerably slower than on **LAN** or **Local**, so it's best to avoid tunnel when possible. You may want to install and use an emulator or simulator to speed up development if **Tunnel** is required to access your machine from another device on your network.
+    setVideos(old => [newVideo, ...old]);
 
-For error messages and more steps, see [Cannot connect to the development server](/troubleshooting/development-server-connection/).
+    setLoading(false);
+    setUploadOpen(false);
+    setSelectedVideo(null);
+    setCaption('');
 
-</Collapsible>
+    setTab('Home');
 
-</Step>
+    Alert.alert('Success 🎉', 'Your video has been added to Viral Book!');
+  };
 
-<Step label="3">
+  const renderVideo = ({ item }) => (
+    <View style={styles.video}>
+      {item.video ? (
+        <Video
+          source={{ uri: item.video }}
+          style={styles.background}
+          resizeMode={ResizeMode.COVER}
+          shouldPlay
+          isLooping
+          isMuted={false}
+          useNativeControls={false}
+        />
+      ) : (
+        <ImageBackground
+          source={{ uri: item.image }}
+          style={styles.background}
+          resizeMode="cover"
+        />
+      )}
 
-## Make your first change
+      <View style={styles.top}>
+        <Text style={styles.logo}>Viral Book</Text>
+        <Text style={styles.topText}>Following | For You</Text>
+      </View>
 
-Open the **src/app/index.tsx** file in your code editor and make a change.
+      <View style={styles.actions}>
+        <TouchableOpacity onPress={() => toggleLike(item.id)}>
+          <Text style={styles.icon}>
+            {likes[item.id] ? '❤️' : '🤍'}
+          </Text>
+          <Text style={styles.small}>Like</Text>
+        </TouchableOpacity>
 
-<DiffBlock
-  raw={`diff --git a/src/app/index.tsx b/src/app/index.tsx
-index 45cfa0e..4d1b384 100644
---- a/src/app/index.tsx
-+++ b/src/app/index.tsx
-@@ -17,7 +17,7 @@ export default function HomeScreen() {
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
--           Welcome to&nbsp;Expo
-+           Hello World!
-          </ThemedText>
-        </ThemedView>
-  `}
-/>
+        <TouchableOpacity
+          onPress={() => Alert.alert('Comments', 'Comments coming soon!')}
+        >
+          <Text style={styles.icon}>💬</Text>
+          <Text style={styles.small}>Comment</Text>
+        </TouchableOpacity>
 
-<Collapsible summary="Changes not showing up on your device?">
+        <TouchableOpacity
+          onPress={() => Alert.alert('Share', 'Share coming soon!')}
+        >
+          <Text style={styles.icon}>↗️</Text>
+          <Text style={styles.small}>Share</Text>
+        </TouchableOpacity>
 
-Expo Go is configured by default to automatically reload the app whenever a file is changed, but let's make sure to go over the steps to enable it in case somehow things aren't working.
+        <TouchableOpacity onPress={() => toggleFollow(item.user)}>
+          <Text style={styles.icon}>👤</Text>
+          <Text style={styles.small}>
+            {follows[item.user] ? 'Following' : 'Follow'}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
-- Make sure you have the [development mode enabled in Expo CLI](/workflow/development-mode#development-mode).
-- Close the Expo app and reopen it.
-- Once the app is open again, shake your device to reveal the developer menu. Press <kbd>Cmd ⌘</kbd> + <kbd>D</kbd>.
-- If you see **Fast Refresh** enabled, toggle it. If you see **Disable Fast Refresh**, dismiss the developer menu. Now try making another change.
+      <View style={styles.info}>
+        <Text style={styles.username}>@{item.user}</Text>
+        <Text style={styles.caption}>{item.caption}</Text>
+        <Text style={styles.music}>♫ {item.music}</Text>
+      </View>
+    </View>
+  );
 
-  <ContentSpotlight
-    alt="Developer menu in Expo Go app."
-    src="/static/images/get-started/developer-menu.webp"
-    className="max-w-[540px]"
-  />
+  return (
+    <View style={styles.container}>
+      <StatusBar hidden />
 
-</Collapsible>
+      <FlatList
+        data={videos}
+        renderItem={renderVideo}
+        keyExtractor={item => item.id}
+        pagingEnabled
+        showsVerticalScrollIndicator={false}
+        snapToInterval={height - 65}
+        decelerationRate="fast"
+        extraData={{ likes, follows }}
+      />
 
-</Step>
+      {/* Upload Video Preview */}
+      <Modal
+        visible={uploadOpen}
+        animationType="slide"
+        onRequestClose={() => setUploadOpen(false)}
+      >
+        <View style={styles.modal}>
+          <Text style={styles.modalTitle}>Upload Your Video 🎬</Text>
 
----
+          {selectedVideo && (
+            <Video
+              source={{ uri: selectedVideo }}
+              style={styles.preview}
+              resizeMode={ResizeMode.CONTAIN}
+              shouldPlay
+              isLooping
+              useNativeControls
+            />
+          )}
 
-## File structure
+          <TextInput
+            style={styles.input}
+            placeholder="Write your video caption..."
+            placeholderTextColor="#999"
+            value={caption}
+            onChangeText={setCaption}
+            multiline
+          />
 
-Below, you can get familiar with the default project's file structure:
+          <TouchableOpacity
+            style={styles.publish}
+            onPress={publishVideo}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <Text style={styles.publishText}>Publish Video 🚀</Text>
+            )}
+          </TouchableOpacity>
 
-<ProjectStructure />
+          <TouchableOpacity
+            style={styles.cancel}
+            onPress={() => {
+              setUploadOpen(false);
+              setSelectedVideo(null);
+            }}
+          >
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
 
-## Features
+      {/* Bottom Navigation */}
+      <View style={styles.bottom}>
+        {[
+          ['🏠', 'Home'],
+          ['🔍', 'Discover'],
+          ['＋', 'Upload'],
+          ['📩', 'Inbox'],
+          ['👤', 'Profile']
+        ].map(([icon, name]) => (
+          <TouchableOpacity
+            key={name}
+            style={styles.navButton}
+            onPress={() => {
+              setTab(name);
 
-The default project template has the following features:
+              if (name === 'Upload') {
+                pickVideo();
+              } else if (name !== 'Home') {
+                Alert.alert(name, name + ' section coming soon!');
+              }
+            }}
+          >
+            <Text style={name === 'Upload' ? styles.plus : styles.navIcon}>
+              {icon}
+            </Text>
+            <Text style={styles.navText}>{name}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
 
-<TemplateFeatures />
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#000'
+  },
+  video: {
+    height: height - 65,
+    width: width,
+    backgroundColor: '#000',
+    justifyContent: 'space-between'
+  },
+  background: {
+    ...StyleSheet.absoluteFillObject,
+    width: width,
+    height: height - 65
+  },
+  top: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: 18,
+    paddingTop: 45
+  },
+  logo: {
+    color: '#ff3155',
+    fontSize: 25,
+    fontWeight: 'bold'
+  },
+  topText: {
+    color: 'white',
+    fontSize: 13,
+    marginTop: 8
+  },
+  actions: {
+    position: 'absolute',
+    right: 14,
+    bottom: 100,
+    alignItems: 'center',
+    gap: 22
+  },
+  icon: {
+    fontSize: 32,
+    textAlign: 'center'
+  },
+  small: {
+    color: 'white',
+    fontSize: 11,
+    textAlign: 'center'
+  },
+  info: {
+    position: 'absolute',
+    bottom: 25,
+    left: 18
+  },
+  username: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: 'bold'
+  },
+  caption: {
+    color: 'white',
+    fontSize: 15,
+    marginTop: 8
+  },
+  music: {
+    color: 'white',
+    marginTop: 10
+  },
+  bottom: {
+    height: 65,
+    backgroundColor: '#080808',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center'
+  },
+  navButton: {
+    alignItems: 'center'
+  },
+  navIcon: {
+    color: 'white',
+    fontSize: 19
+  },
+  plus: {
+    color: 'white',
+    backgroundColor: '#ff3155',
+    fontSize: 25,
+    paddingHorizontal: 12,
+    borderRadius: 7
+  },
+  navText: {
+    color: 'white',
+    fontSize: 10
+  },
+  modal: {
+    flex: 1,
+    backgroundColor: '#101010',
+    padding: 20,
+    justifyContent: 'center'
+  },
+  modalTitle: {
+    color: 'white',
+    fontSize: 25,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 25
+  },
+  preview: {
+    width: '100%',
+    height: 350,
+    backgroundColor: '#000',
+    borderRadius: 15
+  },
+  input: {
+    backgroundColor: '#252525',
+    color: 'white',
+    padding: 15,
+    borderRadius: 10,
+    marginTop: 20,
+    minHeight: 65
+  },
+  publish: {
+    backgroundColor: '#ff3155',
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 20,
+    alignItems: 'center'
+  },
+  publishText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: 'bold'
+  },
+  cancel: {
+    padding: 15,
+    alignItems: 'center',
+    marginTop: 10
+  },
+  cancelText: {
+    color: 'white',
+    fontSize: 16
+  }
+});
